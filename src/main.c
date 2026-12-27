@@ -6,7 +6,7 @@
 #include <gsKit.h>
 #include <dmaKit.h>
 #include <math.h>
-#include <stdio.h>
+#include <string.h>
 
 static GSGLOBAL *gs;
 static char padbuf[256] __attribute__((aligned(64)));
@@ -14,9 +14,11 @@ static char padbuf[256] __attribute__((aligned(64)));
 static float px = 0.0f;
 static float pz = 4.0f;
 static float angle = 0.0f;
-static int camera = 0;
 
-static u64 color(int r,int g,int b) {
+static int camera = 0;
+static int manualCamera = 0;
+
+static u64 color(int r, int g, int b) {
     return GS_SETREG_RGBAQ(r,g,b,128,0);
 }
 
@@ -49,7 +51,7 @@ static void room(void) {
     rect(0,160,640,5,91,72,47);
     rect(0,245,640,5,18,16,14);
 
-    float door = camera ? 440 : 260;
+    float door=camera?440:260;
 
     rect(door-8,38,136,212,26,20,15);
     rect(door,46,120,204,76,49,29);
@@ -72,12 +74,12 @@ static void room(void) {
 }
 
 static void player(void) {
-    float depth = camera ? 10-pz : pz;
-    float side = camera ? -px : px;
+    float depth=camera?10-pz:pz;
+    float side=camera?-px:px;
 
-    float s = 95.0f-depth*5.0f;
-    float x = 320+side*s;
-    float y = 425-depth*16;
+    float s=95.0f-depth*5.0f;
+    float x=320+side*s;
+    float y=425-depth*16;
 
     rect(x-s*.25f,y-4,s*.5f,8,18,16,14);
 
@@ -102,14 +104,14 @@ static void player(void) {
     rect(x-s*.16f,y-s*1.60f,
          s*.32f,s*.12f,49,34,25);
 
-    float direction = camera ? -1 : 1;
+    float direction=camera?-1:1;
 
     line(x,y,x+direction*sinf(angle)*25,
          y+direction*cosf(angle)*12,
          210,190,110);
 }
 
-static void frame(int status) {
+static void frame(int status,unsigned held) {
     room();
     player();
 
@@ -121,6 +123,18 @@ static void frame(int status) {
         rect(12,12,15,15,40,210,60);
 
     rect(38,12,camera?30:15,15,180,160,110);
+
+    if(held&PAD_UP)
+        rect(590,10,12,12,255,255,255);
+
+    if(held&PAD_DOWN)
+        rect(590,38,12,12,255,255,255);
+
+    if(held&PAD_LEFT)
+        rect(576,24,12,12,255,255,255);
+
+    if(held&PAD_RIGHT)
+        rect(604,24,12,12,255,255,255);
 
     gsKit_queue_exec(gs);
     gsKit_sync_flip(gs);
@@ -150,7 +164,7 @@ int main(void) {
     gsKit_mode_switch(gs,GS_ONESHOT);
 
     for(int i=0;i<60;i++)
-        frame(0);
+        frame(0,0);
 
     sceSifInitRpc(0);
 
@@ -158,53 +172,74 @@ int main(void) {
     SifLoadModule("rom0:PADMAN",0,NULL);
 
     padInit(0);
+    memset(padbuf,0,sizeof(padbuf));
+
     int opened=padPortOpen(0,0,padbuf);
 
     unsigned old=0;
+    int neutralFrames=0;
+    int ready=0;
 
     for(;;) {
         unsigned held=0;
         int status=1;
+        int valid=0;
+
         struct padButtonStatus buttons;
 
-        if(opened) {
-            int state=padGetState(0,0);
+        memset(&buttons,0,sizeof(buttons));
+        buttons.btns=0xffff;
 
-            if(state==PAD_STATE_STABLE ||
-               state==PAD_STATE_FINDCTP1) {
+        if(opened &&
+           padGetState(0,0)==PAD_STATE_STABLE) {
 
-                if(padRead(0,0,&buttons)) {
-                    held=0xffff^buttons.btns;
-                    status=2;
+            if(padRead(0,0,&buttons)>=4 &&
+               buttons.ok==0) {
 
-                    if(buttons.ljoy_h<75)
-                        held|=PAD_LEFT;
-
-                    if(buttons.ljoy_h>180)
-                        held|=PAD_RIGHT;
-
-                    if(buttons.ljoy_v<75)
-                        held|=PAD_UP;
-
-                    if(buttons.ljoy_v>180)
-                        held|=PAD_DOWN;
-                }
+                held=(~buttons.btns)&0xffff;
+                valid=1;
             }
         }
+
+        if(!valid) {
+            held=0;
+            ready=0;
+            neutralFrames=0;
+        }
+        else if(!ready) {
+            if(held==0)
+                neutralFrames++;
+            else
+                neutralFrames=0;
+
+            if(neutralFrames>=10)
+                ready=1;
+
+            held=0;
+        }
+
+        if(ready)
+            status=2;
 
         unsigned pressed=held&~old;
         old=held;
 
-        if(held&PAD_LEFT) angle-=0.035f;
-        if(held&PAD_RIGHT) angle+=0.035f;
+        if(held&PAD_LEFT)
+            angle-=0.035f;
+
+        if(held&PAD_RIGHT)
+            angle+=0.035f;
 
         float speed=(held&PAD_CIRCLE)
                     ?0.075f:0.035f;
 
         float movement=0;
 
-        if(held&PAD_UP) movement+=speed;
-        if(held&PAD_DOWN) movement-=speed;
+        if(held&PAD_UP)
+            movement+=speed;
+
+        if(held&PAD_DOWN)
+            movement-=speed;
 
         px+=sinf(angle)*movement;
         pz+=cosf(angle)*movement;
@@ -212,20 +247,28 @@ int main(void) {
         px=fmaxf(-2.5f,fminf(2.5f,px));
         pz=fmaxf(1.0f,fminf(9.0f,pz));
 
-        if(pz>6.5f) camera=1;
-        if(pz<5.5f) camera=0;
+        if(!manualCamera) {
+            if(pz>6.5f) camera=1;
+            if(pz<5.5f) camera=0;
+        }
 
-        if(pressed&PAD_TRIANGLE)
+        if(pressed&PAD_TRIANGLE) {
+            manualCamera=1;
             camera=1-camera;
+        }
+
+        if(pressed&PAD_SELECT)
+            manualCamera=0;
 
         if(pressed&PAD_START) {
             px=0;
             pz=4;
             angle=0;
             camera=0;
+            manualCamera=0;
         }
 
-        frame(status);
+        frame(status,held);
     }
 
     return 0;
