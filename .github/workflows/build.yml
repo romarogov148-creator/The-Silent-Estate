@@ -43,3 +43,18 @@ jobs:
           name: GAME-PS2
           path: GAME.ELF
           if-no-files-found: error
+
+      - name: Create PS2 ISO
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y genisoimage
+          mkdir -p iso
+          cp GAME.ELF iso/GAME.ELF
+          printf 'BOOT2 = cdrom0:\\GAME.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > iso/SYSTEM.CNF
+          genisoimage -iso-level 1 -V SILENT_ESTATE -o GAME.ISO iso/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GAME-ISO
+          path: GAME.ISO
+          if-no-files-found: error
