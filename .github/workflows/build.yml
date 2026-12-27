@@ -1,0 +1,22 @@
+name: Build PS2 ELF
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with official PS2DEV image
+        run: |
+          docker pull ps2dev/ps2dev:latest
+          docker image inspect ps2dev/ps2dev:latest --format '{{index .RepoDigests 0}}'
+          docker run --rm -v "$PWD:/project" -w /project --entrypoint /bin/sh ps2dev/ps2dev:latest -ec 'export PS2DEV=${PS2DEV:-/usr/local/ps2dev}; export PS2SDK=${PS2SDK:-$PS2DEV/ps2sdk}; export GSKIT=${GSKIT:-$PS2DEV/gsKit}; export PATH=$PATH:$PS2DEV/ee/bin:$PS2SDK/bin; command -v mips64r5900el-ps2-elf-gcc; test -f "$GSKIT/include/gsKit.h"; make clean; make'
+      - name: Verify executable
+        run: |
+          test -s GAME.ELF
+          readelf -h GAME.ELF
+          python3 -c 'import struct; b=open("GAME.ELF","rb").read(52); assert b[:7]==b"\x7fELF\x01\x01\x01"; assert struct.unpack_from("<HH",b,16)==(2,8); assert struct.unpack_from("<I",b,36)[0]&0x00ff0000==0x00920000, "Expected R5900 machine flags"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GAME-PS2
+          path: GAME.ELF
+          if-no-files-found: error
