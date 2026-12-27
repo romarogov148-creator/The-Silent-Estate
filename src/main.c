@@ -25,7 +25,7 @@ static int cl(int x){return x<0?0:x>255?255:x;}
 static u64 rgb(int r,int g,int b){return GS_SETREG_RGBAQ(cl(r),cl(g),cl(b),128,0);}
 
 #include "backgrounds.h"
-static void materials(void){for(int t=0;t<16;t++){memcpy(pixels[t],bg[t/8][t%8],sizeof(pixels[t]));GSTEXTURE *s=&textures[t];memset(s,0,sizeof(*s));s->Width=128;s->Height=128;s->PSM=GS_PSM_CT16;s->Filter=GS_FILTER_LINEAR;s->Mem=pixels[t];s->Vram=gsKit_vram_alloc(gs,gsKit_texture_size(128,128,GS_PSM_CT16),GSKIT_ALLOC_USERBUFFER);gsKit_texture_upload(gs,s);}}
+static void materials(void){for(int t=0;t<16;t++){memcpy(pixels[t],bg[t/8][t%8],sizeof(pixels[t]));GSTEXTURE *s=&textures[t];memset(s,0,sizeof(*s));s->Width=128;s->Height=128;s->PSM=GS_PSM_CT16;s->Filter=GS_FILTER_LINEAR;s->Mem=(u32*)pixels[t];s->Vram=gsKit_vram_alloc(gs,gsKit_texture_size(128,128,GS_PSM_CT16),GSKIT_ALLOC_USERBUFFER);gsKit_texture_upload(gs,s);}}
 static void background(void){for(int y=0;y<2;y++)for(int x=0;x<4;x++){float a=x*160,b=y*224,c=a+160,d=b+224;GSTEXTURE *t=&textures[camera*8+y*4+x];u64 color=rgb(128,128,128);gsKit_prim_triangle_texture(gs,t,a,b,0,0,c,b,127,0,c,d,127,127,1,color);gsKit_prim_triangle_texture(gs,t,a,b,0,0,c,d,127,127,a,d,0,127,1,color);}}
 static void view(void){eye=camera?v(3.65f,2.45f,8.65f):v(-3.65f,2.55f,.15f);V target=camera?v(-.7f,.85f,3.1f):v(.65f,.85f,5.3f);forward=norm(sub(target,eye));right=norm(cross(v(0,1,0),forward));up=cross(forward,right);}
 static P project(V a,float u,float w){V d=sub(a,eye);float z=dot(d,forward);if(z<.22f)return (P){0,0,-1,0,0};return (P){320+385*dot(d,right)/z,224-385*dot(d,up)/z,z,u,w};}
